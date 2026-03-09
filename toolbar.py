@@ -176,11 +176,19 @@ class Toolbar(QWidget):
     # ----------------------------------------------------------------- window
 
     def _setup_window(self):
-        self.setWindowFlags(
-            Qt.FramelessWindowHint
-            | Qt.WindowStaysOnTopHint
-            | Qt.Tool
-        )
+        # If parent is provided (DrawingCanvas), use Dialog flag to stay above parent
+        # otherwise fall back to standalone Tool window
+        if self.parent():
+            self.setWindowFlags(
+                Qt.FramelessWindowHint
+                | Qt.Dialog
+            )
+        else:
+            self.setWindowFlags(
+                Qt.FramelessWindowHint
+                | Qt.WindowStaysOnTopHint
+                | Qt.Tool
+            )
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WA_ShowWithoutActivating, True)
 

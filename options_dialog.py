@@ -116,8 +116,16 @@ class OptionsDialog(QDialog):
         self._pen_widgets: list[PenSettingsWidget] = []
         self.setWindowTitle("gInk 设置")
         self.setMinimumWidth(420)
+        self._setup_window_flags()
         self._build_ui()
         self._apply_dark_theme()
+
+    def _setup_window_flags(self):
+        """Ensure dialog stays on top of the canvas."""
+        self.setWindowFlags(
+            self.windowFlags()
+            | Qt.WindowStaysOnTopHint
+        )
 
     def _apply_dark_theme(self):
         self.setStyleSheet("""

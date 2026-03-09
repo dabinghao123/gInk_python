@@ -57,7 +57,8 @@ class AppController(QObject):
 
         # Build components
         self._canvas = DrawingCanvas(self._settings)
-        self._toolbar = Toolbar(self._settings)
+        # Toolbar uses canvas as parent to stay above it in Z-order
+        self._toolbar = Toolbar(self._settings, parent=self._canvas)
 
         # System tray
         self._tray = QSystemTrayIcon()
@@ -221,12 +222,15 @@ class AppController(QObject):
             return
         self._active = True
 
+        # Show canvas first (parent window)
         self._canvas.showFullScreen()
         self._canvas.raise_()
         self._canvas.setFocus()
 
+        # Show toolbar (child window, always above canvas)
         self._toolbar.show()
         self._toolbar.raise_()
+        self._toolbar.activateWindow()
 
         # Select first pen by default
         if self._toolbar._active_pen_index < 0:
@@ -308,7 +312,8 @@ class AppController(QObject):
     # ──────────────────────────────────────── dialogs ───────────────────────
 
     def _show_options(self):
-        dlg = OptionsDialog(self._settings)
+        # Use canvas as parent so dialog stays above it
+        dlg = OptionsDialog(self._settings, parent=self._canvas)
         dlg.settings_applied.connect(self._on_settings_applied)
         dlg.exec_()
 

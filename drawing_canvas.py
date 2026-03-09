@@ -106,7 +106,7 @@ class DrawingCanvas(QWidget):
         self._eraser_mode = True
         self._click_through = False
         self._apply_click_through(False)
-        # Circular cursor
+        # Circular cursor showing eraser size
         pm = QPixmap(int(self._eraser_width * 2), int(self._eraser_width * 2))
         pm.fill(Qt.transparent)
         p = QPainter(pm)
@@ -215,11 +215,10 @@ class DrawingCanvas(QWidget):
         self._redo_stack.clear()
 
         if self._eraser_mode:
-            # Eraser uses a special PenConfig with white+wide
-            pen = PenConfig("eraser",
-                            QColor(0, 0, 0, 0),
-                            self._eraser_width, 1.0)
-            stroke = Stroke(pen=pen, is_eraser=True)
+            # Eraser mode: drag to erase strokes
+            self._eraser_last_pos = (x, y)
+            self._erase_strokes_crossed(x, y)
+            return
         else:
             if self._active_pen is None:
                 self._active_pen = self.settings.pens[0]
@@ -228,13 +227,99 @@ class DrawingCanvas(QWidget):
         stroke.add_point(x, y, pressure)
         self._current_stroke = stroke
 
+    def _erase_strokes_crossed(self, x: float, y: float):
+        """Delete stroke(s) that are near the given point (for eraser drag)."""
+        hit_radius = self._eraser_width
+        strokes_to_remove = []
+
+        for stroke in self._strokes:
+            if self._point_near_stroke(x, y, stroke, hit_radius):
+                strokes_to_remove.append(stroke)
+
+        if strokes_to_remove:
+            for stroke in strokes_to_remove:
+                self._strokes.remove(stroke)
+                self._redo_stack.append(stroke)
+            self.update()
+            self.strokes_changed.emit()
+
+    def _point_near_stroke(self, px: float, py: float, stroke: Stroke, radius: float) -> bool:
+        """Check if point (px, py) is within radius of any segment in stroke."""
+        points = stroke.points
+        if not points:
+            return False
+
+        # Check distance to each segment
+        for i in range(len(points) - 1):
+            p1 = points[i]
+            p2 = points[i + 1]
+            dist = self._point_to_segment_distance(px, py, p1.x, p1.y, p2.x, p2.y)
+            if dist <= radius:
+                return True
+
+        # Also check distance to the first/last point (for single-point strokes)
+        if len(points) == 1:
+            dist = ((px - points[0].x) ** 2 + (py - points[0].y) ** 2) ** 0.5
+            return dist <= radius
+
+        return False
+
+    @staticmethod
+    def _point_to_segment_distance(px: float, py: float, x1: float, y1: float, x2: float, y2: float) -> float:
+        """Calculate the shortest distance from point P to line segment AB."""
+        # Vector AB
+        abx = x2 - x1
+        aby = y2 - y1
+        # Vector AP
+        apx = px - x1
+        apy = py - y1
+
+        # Project AP onto AB
+        ab_len_sq = abx * abx + aby * aby
+        if ab_len_sq == 0:
+            # A and B are the same point
+            return (apx * apx + apy * apy) ** 0.5
+
+        t = max(0, min(1, (apx * abx + apy * aby) / ab_len_sq))
+        # Closest point on segment
+        cx = x1 + t * abx
+        cy = y1 + t * aby
+
+        return ((px - cx) ** 2 + (py - cy) ** 2) ** 0.5
+
     def _extend_stroke(self, x: float, y: float, pressure: float):
+        if self._eraser_mode:
+            # Eraser drag mode: check all points along the drag path
+            if hasattr(self, '_eraser_last_pos') and self._eraser_last_pos:
+                last_x, last_y = self._eraser_last_pos
+                # Interpolate points between last position and current position
+                self._erase_along_line(last_x, last_y, x, y)
+            self._eraser_last_pos = (x, y)
+            return
+
         if self._current_stroke is None:
             return
         self._current_stroke.add_point(x, y, pressure)
         self.update()
 
+    def _erase_along_line(self, x1: float, y1: float, x2: float, y2: float):
+        """Erase strokes that are crossed by the line segment from (x1,y1) to (x2,y2)."""
+        # Sample points along the line to ensure continuous erasing
+        dist = ((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5
+        steps = max(1, int(dist / 5))  # Sample every ~5 pixels
+
+        for i in range(steps + 1):
+            t = i / steps if steps > 0 else 0
+            x = x1 + t * (x2 - x1)
+            y = y1 + t * (y2 - y1)
+            self._erase_strokes_crossed(x, y)
+
     def _end_stroke(self):
+        if self._eraser_mode:
+            self._eraser_last_pos = None
+            self._drawing = False
+            return
+
         if self._current_stroke and not self._current_stroke.is_empty():
             self._strokes.append(self._current_stroke)
             self.strokes_changed.emit()
@@ -273,19 +358,8 @@ class DrawingCanvas(QWidget):
                 painter.drawEllipse(QPointF(pt.x, pt.y), r, r)
             return
 
-        if stroke.is_eraser:
-            # Eraser: CompositionMode_Clear
-            painter.setCompositionMode(QPainter.CompositionMode_Clear)
-            qpen = QPen(Qt.transparent,
-                        stroke.pen.width,
-                        Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
-            painter.setPen(qpen)
-            path = self._build_path(stroke.points)
-            painter.drawPath(path)
-            painter.setCompositionMode(QPainter.CompositionMode_SourceOver)
-        else:
-            # Variable-pressure drawing
-            self._paint_variable_pressure(painter, stroke)
+        # Variable-pressure drawing
+        self._paint_variable_pressure(painter, stroke)
 
     def _paint_variable_pressure(self, painter: QPainter, stroke: Stroke):
         """Draw stroke with per-segment width based on stylus pressure."""

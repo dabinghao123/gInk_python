@@ -229,7 +229,7 @@ class Toolbar(QWidget):
         tools1 = QHBoxLayout()
         tools1.setSpacing(4)
 
-        self._eraser_btn = ToolButton("⬜", "橡皮擦  (E)")
+        self._eraser_btn = ToolButton("⬜", "橡皮擦  (划过删除路径)")
         self._eraser_btn.clicked.connect(self._on_eraser_clicked)
         tools1.addWidget(self._eraser_btn)
 

@@ -1,3 +1,8 @@
 PyQt5>=5.15.0
-keyboard>=0.13.5
-pyinstaller>=5.0
+
+# Optional: Global hotkeys support
+# Note: keyboard library requires root/admin privileges on macOS
+keyboard>=0.13.5; sys_platform != "darwin"
+
+# Build tool (Windows/Linux only)
+pyinstaller>=5.0; sys_platform != "darwin"

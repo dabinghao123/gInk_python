@@ -30,6 +30,7 @@ from options_dialog import OptionsDialog
 
 
 # Optional: keyboard library for global hotkeys
+# Note: macOS requires root access for global hotkeys
 try:
     import keyboard as kb
     HAS_KEYBOARD = True
@@ -305,7 +306,11 @@ class AppController(QObject):
             
             # Grab the full screen first
             screen = _App.primaryScreen()
-            bg = screen.grabWindow(0)
+            if sys.platform == "darwin":
+                # macOS: grabWindow 需要特殊处理
+                bg = screen.grabWindow(0, 0, 0, screen.size().width(), screen.size().height())
+            else:
+                bg = screen.grabWindow(0)
 
             # Composite annotations on top
             painter = QPainter(bg)

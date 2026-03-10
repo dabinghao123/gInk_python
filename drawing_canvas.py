@@ -81,9 +81,16 @@ class DrawingCanvas(QWidget):
         self.setFocusPolicy(Qt.StrongFocus)
 
         # Only cover primary (main) screen
-        desktop = QApplication.instance().desktop()
-        primary_screen_index = desktop.primaryScreen()
-        geo = desktop.screenGeometry(primary_screen_index)
+        app = QApplication.instance()
+        if hasattr(app, 'screens') and app.screens():
+            # Qt5.6+ / Qt6: use QScreen
+            primary_screen = app.primaryScreen()
+            geo = primary_screen.geometry()
+        else:
+            # Fallback for older Qt versions
+            desktop = app.desktop()
+            primary_screen_index = desktop.primaryScreen()
+            geo = desktop.screenGeometry(primary_screen_index)
         self.setGeometry(geo)
 
     def _setup_cursor(self):

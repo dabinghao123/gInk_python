@@ -80,12 +80,10 @@ class DrawingCanvas(QWidget):
         self.setAttribute(Qt.WA_AcceptTouchEvents, True)
         self.setFocusPolicy(Qt.StrongFocus)
 
-        # Cover all screens
-        geo = QApplication.instance().desktop().screenGeometry()
-        for i in range(QApplication.instance().desktop().screenCount()):
-            geo = geo.united(
-                QApplication.instance().desktop().screenGeometry(i)
-            )
+        # Only cover primary (main) screen
+        desktop = QApplication.instance().desktop()
+        primary_screen_index = desktop.primaryScreen()
+        geo = desktop.screenGeometry(primary_screen_index)
         self.setGeometry(geo)
 
     def _setup_cursor(self):

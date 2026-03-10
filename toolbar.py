@@ -256,7 +256,7 @@ class Toolbar(QWidget):
         tools2.addWidget(self._ct_btn)
 
         self._snap_btn = ToolButton("📷", "截图保存")
-        self._snap_btn.clicked.connect(self.snapshot_requested)
+        self._snap_btn.clicked.connect(self._on_snapshot_clicked)
         tools2.addWidget(self._snap_btn)
 
         self._opts_btn = ToolButton("⚙", "设置")
@@ -348,6 +348,10 @@ class Toolbar(QWidget):
             if self._eraser_btn:
                 self._eraser_btn.set_selected(False)
         self.click_through_toggled.emit(self._click_through_active)
+
+    def _on_snapshot_clicked(self):
+        print("[gInk] 截图按钮被点击")
+        self.snapshot_requested.emit()
 
     # ─── drag ─────────────────────────────────────────────────────────────
 

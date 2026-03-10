@@ -277,37 +277,61 @@ class AppController(QObject):
     @pyqtSlot()
     def _take_snapshot(self):
         """Capture annotated screen to file + clipboard."""
-        from PyQt5.QtWidgets import QApplication as _App
-        from PyQt5.QtGui import QPixmap as _PM
+        try:
+            from PyQt5.QtWidgets import QApplication as _App
+            from PyQt5.QtGui import QPixmap as _PM
 
-        # Grab the full screen first
-        screen = _App.primaryScreen()
-        bg = screen.grabWindow(0)
+            print("[gInk] 开始截图...")
+            
+            # Grab the full screen first
+            screen = _App.primaryScreen()
+            print(f"[gInk] 获取屏幕: {screen}")
+            
+            bg = screen.grabWindow(0)
+            print(f"[gInk] 截图大小: {bg.width()}x{bg.height()}")
 
-        # Composite annotations on top
-        painter = QPainter(bg)
-        ann = self._canvas.snapshot()
-        painter.drawPixmap(0, 0, ann)
-        painter.end()
+            # Composite annotations on top
+            painter = QPainter(bg)
+            ann = self._canvas.snapshot()
+            print(f"[gInk] 标注图层大小: {ann.width()}x{ann.height()}")
+            
+            painter.drawPixmap(0, 0, ann)
+            painter.end()
 
-        # Copy to clipboard
-        _App.clipboard().setPixmap(bg)
+            # Copy to clipboard
+            _App.clipboard().setPixmap(bg)
+            print("[gInk] 已复制到剪贴板")
 
-        # Save to file
-        folder = self._settings.snapshot_folder
-        if not folder:
-            folder = os.path.join(os.path.expanduser("~"), "Desktop")
-        os.makedirs(folder, exist_ok=True)
-        ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        path = os.path.join(folder, f"gInk_snapshot_{ts}.png")
-        bg.save(path, "PNG")
+            # Save to file
+            folder = self._settings.snapshot_folder
+            if not folder:
+                folder = os.path.join(os.path.expanduser("~"), "Desktop")
+            print(f"[gInk] 保存目录: {folder}")
+            
+            os.makedirs(folder, exist_ok=True)
+            ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+            path = os.path.join(folder, f"gInk_snapshot_{ts}.png")
+            print(f"[gInk] 文件路径: {path}")
+            
+            result = bg.save(path, "PNG")
+            print(f"[gInk] 保存结果: {result}")
 
-        self._tray.showMessage(
-            "截图已保存",
-            f"已保存至:\n{path}\n（同时已复制到剪贴板）",
-            QSystemTrayIcon.Information,
-            3000
-        )
+            self._tray.showMessage(
+                "截图已保存",
+                f"已保存至:\n{path}\n（同时已复制到剪贴板）",
+                QSystemTrayIcon.Information,
+                3000
+            )
+        except Exception as e:
+            import traceback
+            print(f"[gInk] 截图失败: {e}")
+            traceback.print_exc()
+            self._tray.showMessage(
+                "截图失败",
+                f"错误: {str(e)}",
+                QSystemTrayIcon.Warning,
+                3000
+            )
 
     # ──────────────────────────────────────── dialogs ───────────────────────
 

@@ -229,7 +229,7 @@ class Toolbar(QWidget):
         tools1 = QHBoxLayout()
         tools1.setSpacing(4)
 
-        self._eraser_btn = ToolButton("⬜", "橡皮擦  (划过删除路径)")
+        self._eraser_btn = ToolButton("🧽", "橡皮擦  (划过删除路径)")
         self._eraser_btn.clicked.connect(self._on_eraser_clicked)
         tools1.addWidget(self._eraser_btn)
 
@@ -251,7 +251,7 @@ class Toolbar(QWidget):
         tools2 = QHBoxLayout()
         tools2.setSpacing(4)
 
-        self._ct_btn = ToolButton("🖱", "穿透模式  (点击后鼠标可操控底层窗口)")
+        self._ct_btn = ToolButton("🖱", "鼠标模式  (点击后鼠标可操控底层窗口)")
         self._ct_btn.clicked.connect(self._on_click_through_clicked)
         tools2.addWidget(self._ct_btn)
 

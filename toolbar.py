@@ -310,15 +310,29 @@ class Toolbar(QWidget):
 
     def _on_pen_clicked(self, index: int):
         self.select_pen(index)
+        # 取消鼠标穿透按钮的选中状态
+        if self._ct_btn:
+            self._ct_btn.set_selected(False)
         self.pen_selected.emit(index)
 
     def _on_eraser_clicked(self):
         self.select_eraser()
+        # 取消鼠标穿透按钮的选中状态
+        if self._ct_btn:
+            self._ct_btn.set_selected(False)
         self.eraser_selected.emit()
 
     def _on_click_through_clicked(self):
         self._click_through_active = not self._click_through_active
         self._ct_btn.set_selected(self._click_through_active)
+        # 如果启用了穿透模式，取消所有画笔和橡皮擦的选中状态
+        if self._click_through_active:
+            self._active_pen_index = -1
+            self._eraser_active = False
+            for btn in self._pen_buttons:
+                btn.set_selected(False)
+            if self._eraser_btn:
+                self._eraser_btn.set_selected(False)
         self.click_through_toggled.emit(self._click_through_active)
 
     # ─── drag ─────────────────────────────────────────────────────────────

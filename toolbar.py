@@ -310,14 +310,16 @@ class Toolbar(QWidget):
 
     def _on_pen_clicked(self, index: int):
         self.select_pen(index)
-        # 取消鼠标穿透按钮的选中状态
+        # 取消鼠标穿透按钮的选中状态和内部状态
+        self._click_through_active = False
         if self._ct_btn:
             self._ct_btn.set_selected(False)
         self.pen_selected.emit(index)
 
     def _on_eraser_clicked(self):
         self.select_eraser()
-        # 取消鼠标穿透按钮的选中状态
+        # 取消鼠标穿透按钮的选中状态和内部状态
+        self._click_through_active = False
         if self._ct_btn:
             self._ct_btn.set_selected(False)
         self.eraser_selected.emit()

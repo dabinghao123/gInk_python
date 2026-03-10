@@ -210,14 +210,14 @@ class Toolbar(QWidget):
         layout.addWidget(handle)
 
         # ── Pen buttons ──────────────────────────────
-        pen_row = QHBoxLayout()
-        pen_row.setSpacing(4)
+        self._pen_row = QHBoxLayout()
+        self._pen_row.setSpacing(4)
         for i, pen in enumerate(self.settings.pens):
             btn = PenButton(pen, i)
             btn.clicked.connect(lambda _, idx=i: self._on_pen_clicked(idx))
             self._pen_buttons.append(btn)
-            pen_row.addWidget(btn)
-        layout.addLayout(pen_row)
+            self._pen_row.addWidget(btn)
+        layout.addLayout(self._pen_row)
 
         # ── Separator ────────────────────────────────
         sep = QLabel()
@@ -233,17 +233,17 @@ class Toolbar(QWidget):
         self._eraser_btn.clicked.connect(self._on_eraser_clicked)
         tools1.addWidget(self._eraser_btn)
 
-        undo_btn = ToolButton("↩", "撤销  (Ctrl+Z)")
-        undo_btn.clicked.connect(self.undo_requested)
-        tools1.addWidget(undo_btn)
+        self._undo_btn = ToolButton("↩", "撤销  (Ctrl+Z)")
+        self._undo_btn.clicked.connect(self.undo_requested)
+        tools1.addWidget(self._undo_btn)
 
-        redo_btn = ToolButton("↪", "重做  (Ctrl+Y)")
-        redo_btn.clicked.connect(self.redo_requested)
-        tools1.addWidget(redo_btn)
+        self._redo_btn = ToolButton("↪", "重做  (Ctrl+Y)")
+        self._redo_btn.clicked.connect(self.redo_requested)
+        tools1.addWidget(self._redo_btn)
 
-        clear_btn = ToolButton("🗑", "清除全部  (Ctrl+Shift+Z)")
-        clear_btn.clicked.connect(self.clear_requested)
-        tools1.addWidget(clear_btn)
+        self._clear_btn = ToolButton("🗑", "清除全部  (Ctrl+Shift+Z)")
+        self._clear_btn.clicked.connect(self.clear_requested)
+        tools1.addWidget(self._clear_btn)
 
         layout.addLayout(tools1)
 
@@ -255,17 +255,17 @@ class Toolbar(QWidget):
         self._ct_btn.clicked.connect(self._on_click_through_clicked)
         tools2.addWidget(self._ct_btn)
 
-        snap_btn = ToolButton("📷", "截图保存")
-        snap_btn.clicked.connect(self.snapshot_requested)
-        tools2.addWidget(snap_btn)
+        self._snap_btn = ToolButton("📷", "截图保存")
+        self._snap_btn.clicked.connect(self.snapshot_requested)
+        tools2.addWidget(self._snap_btn)
 
-        opts_btn = ToolButton("⚙", "设置")
-        opts_btn.clicked.connect(self.options_requested)
-        tools2.addWidget(opts_btn)
+        self._opts_btn = ToolButton("⚙", "设置")
+        self._opts_btn.clicked.connect(self.options_requested)
+        tools2.addWidget(self._opts_btn)
 
-        exit_btn = ToolButton("✕", "退出绘图  (ESC)")
-        exit_btn.clicked.connect(self.exit_requested)
-        tools2.addWidget(exit_btn)
+        self._exit_btn = ToolButton("✕", "退出绘图  (ESC)")
+        self._exit_btn.clicked.connect(self.exit_requested)
+        tools2.addWidget(self._exit_btn)
 
         layout.addLayout(tools2)
 
@@ -275,15 +275,27 @@ class Toolbar(QWidget):
 
     def refresh_pens(self):
         """Rebuild pen buttons after settings change."""
+        if not hasattr(self, '_pen_row') or not self._pen_row:
+            return
+
+        # 删除旧的画笔按钮
         for btn in self._pen_buttons:
-            btn.setParent(None)
+            self._pen_row.removeWidget(btn)
+            btn.deleteLater()
         self._pen_buttons.clear()
-        # Re-run full UI build would be complex; emit a signal or recreate
-        # For simplicity: update existing buttons' pen references
-        for i, (btn, pen) in enumerate(
-                zip(self._pen_buttons, self.settings.pens)):
-            btn.pen = pen
-            btn.update()
+
+        # 创建新的画笔按钮
+        for i, pen in enumerate(self.settings.pens):
+            btn = PenButton(pen, i)
+            btn.clicked.connect(lambda _, idx=i: self._on_pen_clicked(idx))
+            self._pen_buttons.append(btn)
+            self._pen_row.addWidget(btn)
+
+        # 恢复选中状态
+        if self._active_pen_index >= 0 and self._active_pen_index < len(self._pen_buttons):
+            self._pen_buttons[self._active_pen_index].set_selected(True)
+        elif self._eraser_active:
+            self._eraser_btn.set_selected(True)
 
     def select_pen(self, index: int):
         self._active_pen_index = index

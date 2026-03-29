@@ -16,65 +16,75 @@ Keyboard shortcuts (defaults)
     ESC          Exit drawing (toolbar button)
 """
 
+from __future__ import annotations
+
 import sys
-import os
 import traceback
+from typing import TYPE_CHECKING, List
+
+if TYPE_CHECKING:
+    from PyQt5.QtWidgets import QApplication
 
 
-def _check_dependencies():
-    missing = []
+def _check_dependencies() -> None:
+    """Check and report missing dependencies."""
+    missing: List[str] = []
+    
     try:
-        import PyQt5
+        import PyQt5  # noqa: F401
     except ImportError:
         missing.append("PyQt5")
+    
     if missing:
-        print(f"[gInk] 缺少依赖包，请安装: pip install {' '.join(missing)}")
+        print(f"[gInk] 缺少依赖包，请安装：pip install {' '.join(missing)}")
         sys.exit(1)
 
 
-def main():
-    _check_dependencies()
-
+def _setup_application() -> "QApplication":
+    """Initialize and configure the Qt application."""
     from PyQt5.QtWidgets import QApplication
     from PyQt5.QtCore import Qt
     from PyQt5.QtGui import QFont
-
-    # Enable HiDPI scaling
+    
     QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
     QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
-
+    
     app = QApplication(sys.argv)
     app.setApplicationName("gInk")
     app.setApplicationVersion("1.0.0")
     app.setOrganizationName("gInk PyQt5")
-
-    # Don't quit when last window closes (tray app)
     app.setQuitOnLastWindowClosed(False)
-
-    # Default font
+    
     font = QFont("Microsoft YaHei UI", 10)
     font.setHintingPreference(QFont.PreferFullHinting)
     app.setFont(font)
+    
+    return app
 
-    # Start controller
+
+def main() -> int:
+    """Main entry point."""
+    _check_dependencies()
+    app = _setup_application()
+    
     from app_controller import AppController
     controller = AppController(app)
-
-    # Show startup notification
+    
     from PyQt5.QtWidgets import QSystemTrayIcon
-    controller._tray.showMessage(
+    controller.tray.showMessage(
         "gInk 已启动",
         "点击托盘图标或按 Ctrl+Alt+G 开始在屏幕上绘图",
         QSystemTrayIcon.Information,
         2500
     )
-
-    sys.exit(app.exec_())
+    
+    return app.exec_()
 
 
 if __name__ == "__main__":
     try:
-        main()
+        exit_code = main()
+        sys.exit(exit_code)
     except Exception:
         with open("crash.txt", "w", encoding="utf-8") as f:
             f.write(traceback.format_exc())

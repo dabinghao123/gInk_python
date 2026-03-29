@@ -11,15 +11,17 @@ Responsibilities:
   - Snapshot capture
 """
 
-import os
+from __future__ import annotations
+
 import sys
 import datetime
+from typing import TYPE_CHECKING, List, Optional
 
 from PyQt5.QtWidgets import (
     QApplication, QSystemTrayIcon, QMenu, QAction,
-    QMessageBox
+    QMessageBox, QFileDialog
 )
-from PyQt5.QtCore import Qt, QObject, pyqtSlot
+from PyQt5.QtCore import Qt, QObject, pyqtSlot, QEvent
 from PyQt5.QtGui import QIcon, QPixmap, QColor, QPainter, QFont
 
 from models import AppSettings
@@ -28,14 +30,29 @@ from drawing_canvas import DrawingCanvas
 from toolbar import Toolbar
 from options_dialog import OptionsDialog
 
+if TYPE_CHECKING:
+    from PyQt5.QtGui import QKeyEvent
 
 # Optional: keyboard library for global hotkeys
-# Note: macOS requires root access for global hotkeys
 try:
     import keyboard as kb
     HAS_KEYBOARD = True
 except ImportError:
     HAS_KEYBOARD = False
+
+
+# Hotkey event IDs
+HK_TOGGLE = 1
+HK_UNDO = 2
+
+
+class _HotkeyEvent(QEvent):
+    """Custom QEvent for delivering hotkey signals cross-thread."""
+    TYPE = QEvent.Type(QEvent.registerEventType())
+
+    def __init__(self, hk_id: int):
+        super().__init__(_HotkeyEvent.TYPE)
+        self.hk_id = hk_id
 
 
 class AppController(QObject):
@@ -58,7 +75,6 @@ class AppController(QObject):
 
         # Build components
         self._canvas = DrawingCanvas(self._settings)
-        # Toolbar uses canvas as parent to stay above it in Z-order
         self._toolbar = Toolbar(self._settings, parent=self._canvas)
 
         # System tray
@@ -69,15 +85,38 @@ class AppController(QObject):
         self._wire_signals()
 
         # Register hotkeys
-        self._hotkey_handles = []
+        self._hotkey_handles: List = []
         self._register_hotkeys()
 
-        # Auto-activate if desired
-        # self.activate()
+    @property
+    def tray(self) -> QSystemTrayIcon:
+        """Public access to system tray icon."""
+        return self._tray
+
+    @property
+    def canvas(self) -> DrawingCanvas:
+        """Public access to drawing canvas."""
+        return self._canvas
+
+    @property
+    def toolbar(self) -> Toolbar:
+        """Public access to toolbar."""
+        return self._toolbar
+
+    @property
+    def settings(self) -> AppSettings:
+        """Public access to application settings."""
+        return self._settings
+
+    @property
+    def is_active(self) -> bool:
+        """Check if drawing mode is currently active."""
+        return self._active
 
     # ──────────────────────────────────────── tray ──────────────────────────
 
-    def _setup_tray(self):
+    def _setup_tray(self) -> None:
+        """Initialize system tray icon and menu."""
         icon = self._make_tray_icon()
         self._tray.setIcon(icon)
         self._tray.setToolTip("gInk — 屏幕标注工具")
@@ -140,13 +179,15 @@ class AppController(QObject):
         p.end()
         return QIcon(pm)
 
-    def _tray_activated(self, reason):
+    def _tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
+        """Handle tray icon activation."""
         if reason == QSystemTrayIcon.Trigger:
             self.toggle()
 
     # ──────────────────────────────────────── signals ───────────────────────
 
-    def _wire_signals(self):
+    def _wire_signals(self) -> None:
+        """Connect toolbar and canvas signals to controller handlers."""
         tb = self._toolbar
 
         tb.pen_selected.connect(self._on_pen_selected)
@@ -164,33 +205,32 @@ class AppController(QObject):
 
     # ──────────────────────────────────────── hotkeys ───────────────────────
 
-    def _register_hotkeys(self):
+    def _register_hotkeys(self) -> None:
+        """Register global keyboard shortcuts."""
         if not HAS_KEYBOARD:
             return
+        
         self._unregister_hotkeys()
         try:
             h = kb.add_hotkey(
                 self._settings.hotkey_toggle,
-                lambda: self._app.postEvent(
-                    self, _HotkeyEvent(HK_TOGGLE)
-                ),
+                lambda: self._app.postEvent(self, _HotkeyEvent(HK_TOGGLE)),
                 suppress=False
             )
             self._hotkey_handles.append(h)
 
             h2 = kb.add_hotkey(
                 self._settings.hotkey_undo,
-                lambda: self._app.postEvent(
-                    self, _HotkeyEvent(HK_UNDO)
-                ),
+                lambda: self._app.postEvent(self, _HotkeyEvent(HK_UNDO)),
                 suppress=False
             )
             self._hotkey_handles.append(h2)
 
         except Exception as e:
-            print(f"[gInk] 快捷键注册失败: {e}")
+            print(f"[gInk] 快捷键注册失败：{e}")
 
-    def _unregister_hotkeys(self):
+    def _unregister_hotkeys(self) -> None:
+        """Unregister all global keyboard shortcuts."""
         if not HAS_KEYBOARD:
             return
         for h in self._hotkey_handles:
@@ -200,7 +240,8 @@ class AppController(QObject):
                 pass
         self._hotkey_handles.clear()
 
-    def event(self, e):
+    def event(self, e: QEvent) -> bool:
+        """Handle custom events (including hotkey events)."""
         if isinstance(e, _HotkeyEvent):
             if e.hk_id == HK_TOGGLE:
                 self.toggle()
@@ -211,13 +252,14 @@ class AppController(QObject):
 
     # ──────────────────────────────────────── lifecycle ─────────────────────
 
-    def toggle(self):
+    def toggle(self) -> None:
+        """Toggle between active and idle states."""
         if self._active:
             self.deactivate()
         else:
             self.activate()
 
-    def activate(self):
+    def activate(self) -> None:
         """Show canvas and toolbar, enter drawing mode."""
         if self._active:
             return
@@ -234,12 +276,12 @@ class AppController(QObject):
         self._toolbar.activateWindow()
 
         # Select first pen by default
-        if self._toolbar._active_pen_index < 0:
-            self._toolbar._on_pen_clicked(0)
+        if self._toolbar.active_pen_index < 0:
+            self._toolbar.select_pen(0)
 
         self._tray.setToolTip("gInk — 正在绘图 (点击托盘图标退出)")
 
-    def deactivate(self):
+    def deactivate(self) -> None:
         """Hide canvas and toolbar, exit drawing mode."""
         if not self._active:
             return
@@ -254,35 +296,35 @@ class AppController(QObject):
     # ──────────────────────────────────────── tool handlers ─────────────────
 
     @pyqtSlot(int)
-    def _on_pen_selected(self, index: int):
+    def _on_pen_selected(self, index: int) -> None:
+        """Handle pen selection from toolbar."""
         pen = self._settings.pens[index]
         self._canvas.set_pen(pen)
 
     @pyqtSlot()
-    def _on_eraser_selected(self):
+    def _on_eraser_selected(self) -> None:
+        """Handle eraser selection from toolbar."""
         self._canvas.set_eraser()
 
     @pyqtSlot(bool)
-    def _on_click_through(self, enabled: bool):
+    def _on_click_through(self, enabled: bool) -> None:
+        """Handle click-through mode toggle."""
         self._canvas.set_click_through(enabled)
 
     @pyqtSlot()
-    def _on_strokes_changed(self):
+    def _on_strokes_changed(self) -> None:
         """Update tray tooltip with stroke count."""
-        n = len(self._canvas._strokes)
+        n = len(self._canvas.strokes)
         if n and self._active:
             self._tray.setToolTip(f"gInk — {n} 笔画 | 点击托盘退出")
 
     # ──────────────────────────────────────── snapshot ──────────────────────
 
     @pyqtSlot()
-    def _take_snapshot(self):
+    def _take_snapshot(self) -> None:
         """Capture annotated screen to file + clipboard."""
         try:
-            from PyQt5.QtWidgets import QApplication as _App, QFileDialog
-            from PyQt5.QtGui import QPixmap as _PM
-
-            # 检查是否已设置保存路径，如果没有则弹出选择对话框
+            # Check if snapshot folder is set, otherwise prompt user
             folder = self._settings.snapshot_folder
             if not folder:
                 folder = QFileDialog.getExistingDirectory(
@@ -292,7 +334,6 @@ class AppController(QObject):
                     QFileDialog.ShowDirsOnly
                 )
                 if not folder:
-                    # 用户取消了选择
                     self._tray.showMessage(
                         "截图取消",
                         "未选择保存位置",
@@ -300,17 +341,12 @@ class AppController(QObject):
                         2000
                     )
                     return
-                # 保存用户选择的路径到设置
                 self._settings.snapshot_folder = folder
                 save_settings(self._settings)
             
-            # Grab the full screen first
-            screen = _App.primaryScreen()
-            if sys.platform == "darwin":
-                # macOS: grabWindow 需要特殊处理
-                bg = screen.grabWindow(0, 0, 0, screen.size().width(), screen.size().height())
-            else:
-                bg = screen.grabWindow(0)
+            # Grab the full screen
+            screen = QApplication.primaryScreen()
+            bg = screen.grabWindow(0)
 
             # Composite annotations on top
             painter = QPainter(bg)
@@ -319,7 +355,7 @@ class AppController(QObject):
             painter.end()
 
             # Copy to clipboard
-            _App.clipboard().setPixmap(bg)
+            QApplication.clipboard().setPixmap(bg)
 
             # Save to file
             os.makedirs(folder, exist_ok=True)
@@ -334,26 +370,27 @@ class AppController(QObject):
                 3000
             )
         except Exception as e:
-            import traceback
-            print(f"[gInk] 截图失败: {e}")
-            traceback.print_exc()
+            import traceback as tb
+            print(f"[gInk] 截图失败：{e}")
+            tb.print_exc()
             self._tray.showMessage(
                 "截图失败",
-                f"错误: {str(e)}",
+                f"错误：{str(e)}",
                 QSystemTrayIcon.Warning,
                 3000
             )
 
     # ──────────────────────────────────────── dialogs ───────────────────────
 
-    def _show_options(self):
-        # Use canvas as parent so dialog stays above it
+    def _show_options(self) -> None:
+        """Show options dialog."""
         dlg = OptionsDialog(self._settings, parent=self._canvas)
         dlg.settings_applied.connect(self._on_settings_applied)
         dlg.exec_()
 
     @pyqtSlot(AppSettings)
-    def _on_settings_applied(self, settings: AppSettings):
+    def _on_settings_applied(self, settings: AppSettings) -> None:
+        """Handle settings changes from options dialog."""
         self._settings = settings
         save_settings(settings)
         self._canvas.settings = settings
@@ -365,7 +402,8 @@ class AppController(QObject):
         # Rebuild toolbar pen buttons
         self._toolbar.refresh_pens()
 
-    def _show_about(self):
+    def _show_about(self) -> None:
+        """Show about dialog."""
         QMessageBox.about(
             None,
             "关于 gInk (PyQt5 重构版)",
@@ -378,23 +416,9 @@ class AppController(QObject):
             "点击系统托盘图标或按快捷键启动绘图。"
         )
 
-    def _quit(self):
+    def _quit(self) -> None:
+        """Quit application."""
         save_settings(self._settings)
         self._unregister_hotkeys()
         self._tray.hide()
         self._app.quit()
-
-
-# ─── Hotkey event IDs ──────────────────────────────────────────────────────
-HK_TOGGLE = 1
-HK_UNDO = 2
-
-from PyQt5.QtCore import QEvent
-
-class _HotkeyEvent(QEvent):
-    """Custom QEvent for delivering hotkey signals cross-thread."""
-    TYPE = QEvent.Type(QEvent.registerEventType())
-
-    def __init__(self, hk_id: int):
-        super().__init__(_HotkeyEvent.TYPE)
-        self.hk_id = hk_id

@@ -4,50 +4,48 @@ The floating, draggable toolbar that hosts pen/tool buttons.
 Mirrors gInk's compact toolbar design philosophy.
 """
 
+from __future__ import annotations
+
+from typing import List, Optional
+
 from PyQt5.QtWidgets import (
     QWidget, QHBoxLayout, QVBoxLayout, QPushButton,
-    QLabel, QSizePolicy, QApplication
+    QLabel, QApplication
 )
-from PyQt5.QtCore import (
-    Qt, QPoint, QPointF, QSize, pyqtSignal, QPropertyAnimation,
-    QEasingCurve, QRect
-)
-from PyQt5.QtGui import (
-    QColor, QPainter, QBrush, QPen, QFont,
-    QIcon, QPixmap, QPainterPath, QLinearGradient
-)
+from PyQt5.QtCore import Qt, QPointF, QSize, pyqtSignal
+from PyQt5.QtGui import QColor, QPainter, QBrush, QPen, QFont, QPixmap
+
 
 from models import PenConfig, AppSettings
 
 
-# ─────────────────────────── Pen Button ─────────────────────────────────────
-
 class PenButton(QPushButton):
     """A circular button representing one configured pen."""
 
-    def __init__(self, pen: PenConfig, index: int, parent=None):
+    def __init__(self, pen: PenConfig, index: int, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self.pen = pen
         self.index = index
         self._selected = False
         self.setFixedSize(36, 36)
-        self.setToolTip(f"{pen.name}  (宽度: {pen.width:.0f}px)")
+        self.setToolTip(f"{pen.name}  (宽度：{pen.width:.0f}px)")
         self.setCursor(Qt.PointingHandCursor)
         self.setCheckable(True)
 
-    def set_selected(self, selected: bool):
+    def set_selected(self, selected: bool) -> None:
+        """Set the selected state of the button."""
         self._selected = selected
         self.setChecked(selected)
         self.update()
 
-    def paintEvent(self, event):
+    def paintEvent(self, event) -> None:
+        """Paint the pen button with color and selection indicator."""
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
 
         w, h = self.width(), self.height()
         cx, cy = w / 2, h / 2
         r = min(w, h) / 2 - 3
-
         center = QPointF(cx, cy)
 
         # Outer ring (selection indicator)
@@ -69,8 +67,8 @@ class PenButton(QPushButton):
 
         # Pen-width indicator dot in center
         dot_r = min(r * 0.35, self.pen.width / 2)
-        dot_color = QColor(255, 255, 255, 200) if self._is_dark(color) \
-            else QColor(0, 0, 0, 160)
+        is_dark = self._is_dark(color)
+        dot_color = QColor(255, 255, 255, 200) if is_dark else QColor(0, 0, 0, 160)
         painter.setBrush(QBrush(dot_color))
         painter.drawEllipse(center, dot_r, dot_r)
 
@@ -78,17 +76,15 @@ class PenButton(QPushButton):
 
     @staticmethod
     def _is_dark(color: QColor) -> bool:
-        luminance = 0.299 * color.red() + 0.587 * color.green() \
-                    + 0.114 * color.blue()
+        """Check if a color is dark based on luminance."""
+        luminance = 0.299 * color.red() + 0.587 * color.green() + 0.114 * color.blue()
         return luminance < 128
 
-
-# ─────────────────────────── Tool Button ────────────────────────────────────
 
 class ToolButton(QPushButton):
     """Generic icon tool button (eraser, undo, clear, snapshot, exit…)."""
 
-    def __init__(self, icon_text: str, tooltip: str, parent=None):
+    def __init__(self, icon_text: str, tooltip: str, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self.icon_text = icon_text
         self.setFixedSize(32, 32)
@@ -97,11 +93,13 @@ class ToolButton(QPushButton):
         self.setCheckable(False)
         self._selected = False
 
-    def set_selected(self, v: bool):
+    def set_selected(self, v: bool) -> None:
+        """Set the selected state of the button."""
         self._selected = v
         self.update()
 
-    def paintEvent(self, event):
+    def paintEvent(self, event) -> None:
+        """Paint the tool button with background and icon."""
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
 
@@ -127,8 +125,6 @@ class ToolButton(QPushButton):
 
         painter.end()
 
-
-# ─────────────────────────── Toolbar ────────────────────────────────────────
 
 class Toolbar(QWidget):
     """
@@ -157,49 +153,48 @@ class Toolbar(QWidget):
     exit_requested = pyqtSignal()
     options_requested = pyqtSignal()
 
-    def __init__(self, settings: AppSettings, parent=None):
+    def __init__(self, settings: AppSettings, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self.settings = settings
-        self._drag_pos = None
+        self._drag_pos: Optional[QPointF] = None
         self._click_through_active = False
         self._active_pen_index = -1
         self._eraser_active = False
 
-        self._pen_buttons: list[PenButton] = []
-        self._eraser_btn: ToolButton = None
-        self._ct_btn: ToolButton = None
+        self._pen_buttons: List[PenButton] = []
+        self._eraser_btn: Optional[ToolButton] = None
+        self._ct_btn: Optional[ToolButton] = None
 
         self._setup_window()
         self._build_ui()
         self.move(settings.toolbar_x, settings.toolbar_y)
 
-    # ----------------------------------------------------------------- window
+    @property
+    def active_pen_index(self) -> int:
+        """Get the currently active pen index."""
+        return self._active_pen_index
 
-    def _setup_window(self):
-        # If parent is provided (DrawingCanvas), use Dialog flag to stay above parent
-        # otherwise fall back to standalone Tool window
+    @active_pen_index.setter
+    def active_pen_index(self, value: int) -> None:
+        """Set the active pen index and update UI."""
+        self.select_pen(value)
+
+    def _setup_window(self) -> None:
+        """Configure window flags for transparent, frameless, always-on-top behavior."""
         if self.parent():
-            self.setWindowFlags(
-                Qt.FramelessWindowHint
-                | Qt.Dialog
-            )
+            self.setWindowFlags(Qt.FramelessWindowHint | Qt.Dialog)
         else:
-            self.setWindowFlags(
-                Qt.FramelessWindowHint
-                | Qt.WindowStaysOnTopHint
-                | Qt.Tool
-            )
+            self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WA_ShowWithoutActivating, True)
 
-    # ----------------------------------------------------------------- UI
-
-    def _build_ui(self):
+    def _build_ui(self) -> None:
+        """Build the toolbar UI components."""
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(4)
 
-        # ── Drag handle ──────────────────────────────
+        # Drag handle
         handle = QLabel("✦ gInk")
         handle.setAlignment(Qt.AlignCenter)
         handle.setStyleSheet(
@@ -209,7 +204,7 @@ class Toolbar(QWidget):
         handle.setFixedHeight(20)
         layout.addWidget(handle)
 
-        # ── Pen buttons ──────────────────────────────
+        # Pen buttons row
         self._pen_row = QHBoxLayout()
         self._pen_row.setSpacing(4)
         for i, pen in enumerate(self.settings.pens):
@@ -219,13 +214,13 @@ class Toolbar(QWidget):
             self._pen_row.addWidget(btn)
         layout.addLayout(self._pen_row)
 
-        # ── Separator ────────────────────────────────
+        # Separator
         sep = QLabel()
         sep.setFixedHeight(1)
         sep.setStyleSheet("background: rgba(255,255,255,40);")
         layout.addWidget(sep)
 
-        # ── Tool buttons row 1 ───────────────────────
+        # Tool buttons row 1
         tools1 = QHBoxLayout()
         tools1.setSpacing(4)
 
@@ -234,20 +229,20 @@ class Toolbar(QWidget):
         tools1.addWidget(self._eraser_btn)
 
         self._undo_btn = ToolButton("↩", "撤销  (Ctrl+Z)")
-        self._undo_btn.clicked.connect(self.undo_requested)
+        self._undo_btn.clicked.connect(self.undo_requested.emit)
         tools1.addWidget(self._undo_btn)
 
         self._redo_btn = ToolButton("↪", "重做  (Ctrl+Y)")
-        self._redo_btn.clicked.connect(self.redo_requested)
+        self._redo_btn.clicked.connect(self.redo_requested.emit)
         tools1.addWidget(self._redo_btn)
 
         self._clear_btn = ToolButton("🗑", "清除全部  (Ctrl+Shift+Z)")
-        self._clear_btn.clicked.connect(self.clear_requested)
+        self._clear_btn.clicked.connect(self.clear_requested.emit)
         tools1.addWidget(self._clear_btn)
 
         layout.addLayout(tools1)
 
-        # ── Tool buttons row 2 ───────────────────────
+        # Tool buttons row 2
         tools2 = QHBoxLayout()
         tools2.setSpacing(4)
 
@@ -260,44 +255,42 @@ class Toolbar(QWidget):
         tools2.addWidget(self._snap_btn)
 
         self._opts_btn = ToolButton("⚙", "设置")
-        self._opts_btn.clicked.connect(self.options_requested)
+        self._opts_btn.clicked.connect(self.options_requested.emit)
         tools2.addWidget(self._opts_btn)
 
         self._exit_btn = ToolButton("✕", "退出绘图  (ESC)")
-        self._exit_btn.clicked.connect(self.exit_requested)
+        self._exit_btn.clicked.connect(self.exit_requested.emit)
         tools2.addWidget(self._exit_btn)
 
         layout.addLayout(tools2)
-
         self.setFixedWidth(210)
 
-    # ----------------------------------------------------------------- public
-
-    def refresh_pens(self):
+    def refresh_pens(self) -> None:
         """Rebuild pen buttons after settings change."""
         if not hasattr(self, '_pen_row') or not self._pen_row:
             return
 
-        # 删除旧的画笔按钮
+        # Remove old pen buttons
         for btn in self._pen_buttons:
             self._pen_row.removeWidget(btn)
             btn.deleteLater()
         self._pen_buttons.clear()
 
-        # 创建新的画笔按钮
+        # Create new pen buttons
         for i, pen in enumerate(self.settings.pens):
             btn = PenButton(pen, i)
             btn.clicked.connect(lambda _, idx=i: self._on_pen_clicked(idx))
             self._pen_buttons.append(btn)
             self._pen_row.addWidget(btn)
 
-        # 恢复选中状态
-        if self._active_pen_index >= 0 and self._active_pen_index < len(self._pen_buttons):
+        # Restore selection state
+        if 0 <= self._active_pen_index < len(self._pen_buttons):
             self._pen_buttons[self._active_pen_index].set_selected(True)
-        elif self._eraser_active:
+        elif self._eraser_active and self._eraser_btn:
             self._eraser_btn.set_selected(True)
 
-    def select_pen(self, index: int):
+    def select_pen(self, index: int) -> None:
+        """Select a pen by index."""
         self._active_pen_index = index
         self._eraser_active = False
         for i, btn in enumerate(self._pen_buttons):
@@ -305,7 +298,8 @@ class Toolbar(QWidget):
         if self._eraser_btn:
             self._eraser_btn.set_selected(False)
 
-    def select_eraser(self):
+    def select_eraser(self) -> None:
+        """Select the eraser tool."""
         self._eraser_active = True
         self._active_pen_index = -1
         for btn in self._pen_buttons:
@@ -313,33 +307,34 @@ class Toolbar(QWidget):
         if self._eraser_btn:
             self._eraser_btn.set_selected(True)
 
-    def set_click_through_active(self, active: bool):
+    def set_click_through_active(self, active: bool) -> None:
+        """Set click-through mode active state."""
         self._click_through_active = active
         if self._ct_btn:
             self._ct_btn.set_selected(active)
 
-    # ---------------------------------------------------------------- events
-
-    def _on_pen_clicked(self, index: int):
+    def _on_pen_clicked(self, index: int) -> None:
+        """Handle pen button click."""
         self.select_pen(index)
-        # 取消鼠标穿透按钮的选中状态和内部状态
         self._click_through_active = False
         if self._ct_btn:
             self._ct_btn.set_selected(False)
         self.pen_selected.emit(index)
 
-    def _on_eraser_clicked(self):
+    def _on_eraser_clicked(self) -> None:
+        """Handle eraser button click."""
         self.select_eraser()
-        # 取消鼠标穿透按钮的选中状态和内部状态
         self._click_through_active = False
         if self._ct_btn:
             self._ct_btn.set_selected(False)
         self.eraser_selected.emit()
 
-    def _on_click_through_clicked(self):
+    def _on_click_through_clicked(self) -> None:
+        """Handle click-through toggle button click."""
         self._click_through_active = not self._click_through_active
-        self._ct_btn.set_selected(self._click_through_active)
-        # 如果启用了穿透模式，取消所有画笔和橡皮擦的选中状态
+        if self._ct_btn:
+            self._ct_btn.set_selected(self._click_through_active)
+        
         if self._click_through_active:
             self._active_pen_index = -1
             self._eraser_active = False
@@ -347,30 +342,31 @@ class Toolbar(QWidget):
                 btn.set_selected(False)
             if self._eraser_btn:
                 self._eraser_btn.set_selected(False)
+        
         self.click_through_toggled.emit(self._click_through_active)
 
-    def _on_snapshot_clicked(self):
-        print("[gInk] 截图按钮被点击")
+    def _on_snapshot_clicked(self) -> None:
+        """Handle snapshot button click."""
         self.snapshot_requested.emit()
 
-    # ─── drag ─────────────────────────────────────────────────────────────
-
-    def mousePressEvent(self, event):
+    def mousePressEvent(self, event) -> None:
+        """Handle mouse press for dragging."""
         if event.button() == Qt.LeftButton:
             self._drag_pos = event.globalPos() - self.frameGeometry().topLeft()
 
-    def mouseMoveEvent(self, event):
+    def mouseMoveEvent(self, event) -> None:
+        """Handle mouse move for dragging."""
         if self._drag_pos and (event.buttons() & Qt.LeftButton):
             self.move(event.globalPos() - self._drag_pos)
             self.settings.toolbar_x = self.x()
             self.settings.toolbar_y = self.y()
 
-    def mouseReleaseEvent(self, event):
+    def mouseReleaseEvent(self, event) -> None:
+        """Handle mouse release."""
         self._drag_pos = None
 
-    # ─── painting ─────────────────────────────────────────────────────────
-
-    def paintEvent(self, event):
+    def paintEvent(self, event) -> None:
+        """Paint the toolbar background with glassmorphism effect."""
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
 
@@ -383,6 +379,7 @@ class Toolbar(QWidget):
         painter.drawRoundedRect(rect, 12, 12)
 
         # Subtle top highlight
+        from PyQt5.QtGui import QLinearGradient
         grad = QLinearGradient(rect.topLeft(), rect.center())
         grad.setColorAt(0, QColor(255, 255, 255, 25))
         grad.setColorAt(1, QColor(255, 255, 255, 0))

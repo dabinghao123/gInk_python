@@ -1,1 +1,1 @@
-__pycache__
+Nothing should be ignored since the changes only include source code files (.py files) without any build artifacts, dependencies, or temporary files.
